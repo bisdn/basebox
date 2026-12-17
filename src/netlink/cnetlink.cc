@@ -1604,6 +1604,7 @@ void cnetlink::link_updated(rtnl_link *old_link, rtnl_link *new_link) noexcept {
     break;
   case LT_BRIDGE: {
     uint32_t old_ageing_time, new_ageing_time;
+    uint16_t old_vlan_proto, new_vlan_proto;
 
     if (rtnl_link_bridge_get_ageing_time(old_link, &old_ageing_time))
       old_ageing_time = 0;
@@ -1619,6 +1620,13 @@ void cnetlink::link_updated(rtnl_link *old_link, rtnl_link *new_link) noexcept {
     if (old_ageing_time != new_ageing_time)
       bridge->set_ageing_time(new_ageing_time);
 
+    if (rtnl_link_bridge_get_vlan_protocol(old_link, &old_vlan_proto))
+      old_vlan_proto = ETH_P_8021Q;
+    if (rtnl_link_bridge_get_vlan_protocol(new_link, &new_vlan_proto))
+      new_vlan_proto = ETH_P_8021Q;
+
+    if (old_vlan_proto != new_vlan_proto)
+      bridge->set_vlan_proto(new_vlan_proto);
   } break;
   default:
     if (port_id > 0) {
