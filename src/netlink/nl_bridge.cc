@@ -48,6 +48,8 @@ nl_bridge::nl_bridge(switch_interface *sw,
   nl_addr_parse("224.0.0.0/24", AF_INET, &ipv4_igmp);
   nl_addr_parse("ff02::1/128", AF_INET6, &ipv6_all_hosts);
   nl_addr_parse("ff00::/15", AF_INET6, &ipv6_mld);
+
+  vlan_proto = ETH_P_8021Q;
 }
 
 nl_bridge::~nl_bridge() {
@@ -68,6 +70,7 @@ static rofl::caddress_in4 libnl_in4addr_2_rofl(struct nl_addr *addr, int *rv) {
 
 void nl_bridge::set_bridge_interface(rtnl_link *bridge) {
   uint32_t ageing_time;
+  uint16_t bridge_vlan_proto;
 
   assert(bridge);
   assert((rtnl_link_get_type(bridge) != nullptr &&
@@ -84,6 +87,9 @@ void nl_bridge::set_bridge_interface(rtnl_link *bridge) {
 
   if (rtnl_link_bridge_get_ageing_time(bridge, &ageing_time) == 0)
     set_ageing_time(ageing_time);
+
+  if (rtnl_link_bridge_get_vlan_protocol(bridge, &bridge_vlan_proto) == 0)
+    vlan_proto = bridge_vlan_proto;
 }
 
 bool nl_bridge::is_bridge_interface(int ifindex) {
@@ -99,16 +105,8 @@ bool nl_bridge::is_bridge_interface(rtnl_link *link) {
   return is_bridge_interface(rtnl_link_get_ifindex(link));
 }
 
-// Read sysfs to obtain the value for the VLAN protocol on the switch.
-// Only two values are suported: 0x8100 and 0x88a8
-uint32_t nl_bridge::get_vlan_proto() {
-  std::string portname(rtnl_link_get_name(bridge));
-  return nl->load_from_file(
-      "/sys/class/net/" + portname + "/bridge/vlan_protocol", 16);
-}
-
 int nl_bridge::set_vlan_proto(rtnl_link *link, uint32_t port_id) {
-  uint16_t bridge_proto = get_vlan_proto();
+  uint16_t bridge_proto = vlan_proto;
   uint16_t link_proto = 0;
   uint16_t outer_vid = 0;
   int rv = 0;
@@ -157,7 +155,7 @@ int nl_bridge::set_vlan_proto(rtnl_link *link, uint32_t port_id) {
 }
 
 int nl_bridge::delete_vlan_proto(rtnl_link *link, uint32_t port_id) {
-  uint16_t bridge_proto = get_vlan_proto();
+  uint16_t bridge_proto = vlan_proto;
   uint16_t link_proto = 0;
   uint16_t outer_vid = 0;
   int rv = 0;
@@ -880,6 +878,36 @@ void nl_bridge::set_ageing_time(uint32_t ageing_time) {
 
     rtnl_neigh_put(neigh);
   }
+}
+
+void nl_bridge::set_vlan_proto(uint16_t new_proto) {
+  assert(sw);
+  assert(new_proto == ETH_P_8021Q || new_proto == ETH_P_8021AD);
+
+  if (new_proto == vlan_proto)
+    return;
+
+  VLOG(1) << __FUNCTION__ << ": switching VLAN protocol from " << vlan_proto
+          << " to " << new_proto;
+
+  // set_vlan_proto() need it set to the new value, delete_vlan_proto() need it
+  // kept at the old value
+  if (new_proto == ETH_P_8021AD)
+    vlan_proto = new_proto;
+
+  std::deque<rtnl_link *> bridge_ports;
+  nl->get_bridge_ports(rtnl_link_get_ifindex(bridge), &bridge_ports);
+
+  for (auto iface : bridge_ports) {
+    if (new_proto == ETH_P_8021AD)
+      set_vlan_proto(iface, nl->get_port_id(iface));
+    else
+      delete_vlan_proto(iface, nl->get_port_id(iface));
+  }
+
+  // now we can set it to 802.1Q
+  if (new_proto == ETH_P_8021Q)
+    vlan_proto = new_proto;
 }
 
 void nl_bridge::add_neigh_to_fdb(rtnl_neigh *neigh, bool update) {

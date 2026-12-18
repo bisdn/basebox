@@ -162,6 +162,7 @@ public:
   void delete_interface(rtnl_link *);
 
   void set_ageing_time(uint32_t ageing_time);
+  void set_vlan_proto(uint16_t vlan_proto);
   void add_neigh_to_fdb(rtnl_neigh *, bool update = false);
   void remove_neigh_from_fdb(rtnl_neigh *);
 
@@ -172,7 +173,6 @@ public:
                   const rofl::caddress_ll &mac);
   int get_ifindex() { return bridge ? rtnl_link_get_ifindex(bridge) : 0; }
 
-  uint32_t get_vlan_proto();
   uint32_t get_vlan_filtering();
 
   void clear_tpid_entries();
@@ -234,6 +234,8 @@ private:
   nl_addr *ipv4_igmp;
   nl_addr *ipv6_all_hosts;
   nl_addr *ipv6_mld;
+
+  uint16_t vlan_proto;
 };
 
 } /* namespace basebox */
