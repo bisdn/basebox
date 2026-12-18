@@ -886,6 +886,11 @@ void nl_bridge::add_neigh_to_fdb(rtnl_neigh *neigh, bool update) {
   assert(sw);
   assert(neigh);
 
+  if (update && (rtnl_neigh_get_flags(neigh) & NTF_EXT_LEARNED)) {
+    VLOG(2) << __FUNCTION__ << ": ignoring update for entry " << neigh;
+    return;
+  }
+
   int ifindex = rtnl_neigh_get_ifindex(neigh);
   auto link = nl->get_link(ifindex, AF_UNSPEC);
   uint32_t port = nl->get_port_id(link);
