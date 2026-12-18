@@ -1721,8 +1721,8 @@ void cnetlink::link_deleted(rtnl_link *link) noexcept {
           vlan->enable_vlans(link);
 
           if (rtnl_link_is_vxlan(base_link)) {
-            vxlan->delete_endpoint(link);
-            vxlan->remove_vni(link);
+            vxlan->delete_endpoint(base_link);
+            vxlan->remove_vni(base_link);
           }
         }
       }
